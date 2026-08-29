@@ -100,6 +100,18 @@ function AdminDashboard() {
               onChange={(e) => setPlaceId(e.target.value)}
               style={{ width: '100%', padding: '10px', fontSize: '14px', border: '1px solid #ccc', borderRadius: '4px', boxSizing: 'border-box' }}
             />
+            {/* Catatan / Panduan Place ID */}
+            <div style={{ fontSize: '12px', color: '#666', marginTop: '6px', lineHeight: '1.4' }}>
+              Copas link ini untuk mendapatkan Place ID:{' '}
+              <a 
+                href="https://developers.google.com/maps/documentation/places/web-service/place-id?hl=id" 
+                target="_blank" 
+                rel="noopener noreferrer"
+                style={{ color: '#0066cc', wordBreak: 'break-all' }}
+              >
+                https://developers.google.com/maps/documentation/places/web-service/place-id?hl=id
+              </a>
+            </div>
           </div>
 
           <button 
