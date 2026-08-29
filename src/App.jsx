@@ -8,16 +8,17 @@ function AdminDashboard() {
   const [qrList, setQrList] = useState([]);
   const [qrId, setQrId] = useState('');
   
-  // State untuk Pencarian Lokasi Gratis (OpenStreetMap)
   const [searchQuery, setSearchQuery] = useState('');
   const [suggestions, setSuggestions] = useState([]);
+  
+  // Tambahan state untuk input link manual
+  const [manualMapUrl, setManualMapUrl] = useState('');
   const [selectedPlaceId, setSelectedPlaceId] = useState('');
   const [selectedName, setSelectedName] = useState('');
   
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
 
-  // Tarik data QR dari Firebase
   const fetchQrList = async () => {
     try {
       const querySnapshot = await getDocs(collection(db, "qr_cards"));
@@ -37,9 +38,9 @@ function AdminDashboard() {
     fetchQrList();
   }, []);
 
-  // Fungsi Cari Lokasi Gratis via OpenStreetMap (Debounce manual)
+  // Pencarian OpenStreetMap
   useEffect(() => {
-    if (searchQuery.length < 3) {
+    if (searchQuery.length < 3 || manualMapUrl) {
       setSuggestions([]);
       return;
     }
@@ -52,40 +53,51 @@ function AdminDashboard() {
       } catch (error) {
         console.error("Gagal cari lokasi:", error);
       }
-    }, 400); // Tunggu user selesai ngetik 0.4 detik
+    }, 400);
 
     return () => clearTimeout(timer);
-  }, [searchQuery]);
+  }, [searchQuery, manualMapUrl]);
 
-  // Pilih lokasi dari dropdown
   const handleSelectLocation = (item) => {
     setSelectedName(item.display_name);
     setSearchQuery(item.display_name);
-    // Kita pakai osid/place_id atau format unik dari openstreetmap sebagai identifier penunjuk lokasi
-    setSelectedPlaceId(`osm-${item.place_id}`); 
+    setSelectedPlaceId(`osm-${item.place_id}`);
     setSuggestions([]);
+    setManualMapUrl('');
   };
 
   // Eksekusi Simpan ke Firebase
   const handleActivate = async (e) => {
     e.preventDefault();
-    if (!selectedPlaceId) {
-      alert("Pilih lokasi kafe dari hasil pencarian, bro!");
+    
+    let finalPlaceId = selectedPlaceId;
+    let finalName = selectedName;
+
+    // Kalau user pakai input manual link Google Maps
+    if (manualMapUrl.trim()) {
+      finalPlaceId = manualMapUrl.trim();
+      finalName = "Custom Google Maps Link";
+    }
+
+    if (!finalPlaceId) {
+      alert("Pilih lokasi dari pencarian atau masukkan link Google Maps manual, bro!");
       return;
     }
+
     setLoading(true);
     setMessage('');
     
     try {
       const docRef = doc(db, "qr_cards", qrId);
       await updateDoc(docRef, {
-        place_id: selectedPlaceId,
-        place_name: selectedName,
+        place_id: finalPlaceId,
+        place_name: finalName,
         status: "active"
       });
       
-      setMessage(`SUKSES! ${qrId} berhasil dihubungkan ke: ${selectedName}`);
+      setMessage(`SUKSES! ${qrId} berhasil diaktifkan.`);
       setSearchQuery('');
+      setManualMapUrl('');
       setSelectedPlaceId('');
       setSelectedName('');
     } catch (error) {
@@ -99,7 +111,7 @@ function AdminDashboard() {
     <div style={{ maxWidth: '420px', margin: '40px auto', padding: '20px', fontFamily: 'sans-serif', position: 'relative' }}>
       <h2>Eunoia Admin Dashboard</h2>
       <p style={{ color: '#666', fontSize: '14px', marginBottom: '20px' }}>
-        Pilih nomor kartu, ketik nama kafe (100% Gratis & Tanpa API Key), lalu aktifkan.
+        Aktifkan kartu QR fisik dengan pencarian lokasi atau paste link Google Maps.
       </p>
       
       {message && (
@@ -125,46 +137,30 @@ function AdminDashboard() {
           </div>
 
           <div style={{ position: 'relative' }}>
-            <label style={{ fontWeight: 'bold', display: 'block', marginBottom: '5px' }}>Cari Nama Kafe / Lokasi:</label>
+            <label style={{ fontWeight: 'bold', display: 'block', marginBottom: '5px' }}>1. Cari Nama Lokasi (Otomatis):</label>
             <input 
               type="text" 
-              placeholder="Cth: Kopi Kenangan Jakarta..." 
+              placeholder="Cth: Kopi Kenangan..." 
               value={searchQuery}
               onChange={(e) => {
                 setSearchQuery(e.target.value);
-                setSelectedPlaceId(''); // Reset kalau diketik ulang
+                setSelectedPlaceId('');
               }}
               style={{ width: '100%', padding: '10px', fontSize: '14px', border: '1px solid #ccc', borderRadius: '4px', boxSizing: 'border-box' }}
             />
             
-            {/* Kotak Dropdown Rekomendasi Lokasi */}
             {suggestions.length > 0 && (
               <ul style={{ 
-                position: 'absolute', 
-                top: '75px', 
-                left: 0, 
-                right: 0, 
-                background: '#fff', 
-                border: '1px solid #ccc', 
-                borderRadius: '4px', 
-                listStyle: 'none', 
-                padding: 0, 
-                margin: 0, 
-                zIndex: 10,
-                maxHeight: '200px',
-                overflowY: 'auto',
-                boxShadow: '0 4px 6px rgba(0,0,0,0.1)'
+                position: 'absolute', top: '75px', left: 0, right: 0, 
+                background: '#fff', border: '1px solid #ccc', borderRadius: '4px', 
+                listStyle: 'none', padding: 0, margin: 0, zIndex: 10,
+                maxHeight: '200px', overflowY: 'auto', boxShadow: '0 4px 6px rgba(0,0,0,0.1)'
               }}>
                 {suggestions.map((item) => (
                   <li 
                     key={item.place_id}
                     onClick={() => handleSelectLocation(item)}
-                    style={{ 
-                      padding: '10px', 
-                      fontSize: '13px', 
-                      borderBottom: '1px solid #eee', 
-                      cursor: 'pointer' 
-                    }}
+                    style={{ padding: '10px', fontSize: '13px', borderBottom: '1px solid #eee', cursor: 'pointer' }}
                     onMouseEnter={(e) => e.target.style.background = '#f0f0f0'}
                     onMouseLeave={(e) => e.target.style.background = '#fff'}
                   >
@@ -173,12 +169,33 @@ function AdminDashboard() {
                 ))}
               </ul>
             )}
+          </div>
 
-            {selectedPlaceId && (
-              <span style={{ fontSize: '11px', color: '#008000', marginTop: '3px', display: 'block' }}>
-                ✓ Lokasi Terpilih & Siap Disimpan
-              </span>
-            )}
+          <div style={{ textAlign: 'center', fontWeight: 'bold', color: '#888', fontSize: '12px' }}>
+            --- ATAU ---
+          </div>
+
+          <div>
+            <label style={{ fontWeight: 'bold', display: 'block', marginBottom: '5px' }}>2. Paste Link Google Maps (Manual):</label>
+            <input 
+              type="text" 
+              placeholder="Cth: https://maps.app.goo.gl/..." 
+              value={manualMapUrl}
+              onChange={(e) => {
+                setManualMapUrl(e.target.value);
+                if (e.target.value) {
+                  setSelectedPlaceId(e.target.value);
+                  setSearchQuery('');
+                  setSuggestions([]);
+                } else {
+                  setSelectedPlaceId('');
+                }
+              }}
+              style={{ width: '100%', padding: '10px', fontSize: '14px', border: '1px solid #ccc', borderRadius: '4px', boxSizing: 'border-box' }}
+            />
+            <span style={{ fontSize: '11px', color: '#666', marginTop: '3px', display: 'block' }}>
+              *Ambil link dari tombol "Bagikan" di Google Maps.
+            </span>
           </div>
 
           <button 
