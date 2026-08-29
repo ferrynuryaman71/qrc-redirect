@@ -9,7 +9,7 @@ function AdminDashboard() {
   const [qrId, setQrId] = useState('');
   
   const [mapUrl, setMapUrl] = useState('');
-  const [placeName, setPlaceName] = useState('');
+  const [extractedName, setExtractedName] = useState('');
   
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
@@ -33,6 +33,29 @@ function AdminDashboard() {
     fetchQrList();
   }, []);
 
+  // Fungsi Otomatis Pembedah URL Panjang Google Maps
+  const handleUrlChange = (e) => {
+    const url = e.target.value;
+    setMapUrl(url);
+    setExtractedName('');
+
+    if (url.includes('/maps/place/')) {
+      try {
+        // Ambil teks setelah /place/
+        const parts = url.split('/maps/place/');
+        if (parts.length > 1) {
+          let placePart = parts[1].split('/')[0]; // Ambil segmen pertama sebelum garis miring berikutnya
+          // Bersihkan format URL (ganti tanda '+' jadi spasi, decode karakter khusus)
+          let decodedName = decodeURIComponent(placePart.replace(/\+/g, ' '));
+          
+          setExtractedName(decodedName);
+        }
+      } catch (err) {
+        console.error("Gagal ekstrak nama:", err);
+      }
+    }
+  };
+
   // Eksekusi Simpan ke Firebase
   const handleActivate = async (e) => {
     e.preventDefault();
@@ -49,13 +72,13 @@ function AdminDashboard() {
       const docRef = doc(db, "qr_cards", qrId);
       await updateDoc(docRef, {
         place_id: mapUrl.trim(),
-        place_name: placeName.trim() || "Lokasi Klien",
+        place_name: extractedName || "Lokasi Klien",
         status: "active"
       });
       
-      setMessage(`SUKSES! ${qrId} berhasil dihubungkan.`);
+      setMessage(`SUKSES! ${qrId} terhubung ke: ${extractedName || "Lokasi Klien"}`);
       setMapUrl('');
-      setPlaceName('');
+      setExtractedName('');
     } catch (error) {
       setMessage(`Gagal update: ${error.message}`);
     } finally {
@@ -67,7 +90,7 @@ function AdminDashboard() {
     <div style={{ maxWidth: '420px', margin: '40px auto', padding: '20px', fontFamily: 'sans-serif', position: 'relative' }}>
       <h2>Eunoia Admin Dashboard</h2>
       <p style={{ color: '#666', fontSize: '14px', marginBottom: '20px' }}>
-        Paste link Google Maps dari HP dan tentukan nama tempatnya.
+        Paste link panjang Google Maps, nama tempat bakal otomatis terekstrak!
       </p>
       
       {message && (
@@ -93,28 +116,23 @@ function AdminDashboard() {
           </div>
 
           <div>
-            <label style={{ fontWeight: 'bold', display: 'block', marginBottom: '5px' }}>Nama Tempat / Klien:</label>
+            <label style={{ fontWeight: 'bold', display: 'block', marginBottom: '5px' }}>Paste Link Google Maps (URL Panjang):</label>
             <input 
               type="text" 
-              placeholder="Cth: PT Mekar Saluyu Grup" 
-              value={placeName}
-              onChange={(e) => setPlaceName(e.target.value)}
-              style={{ width: '100%', padding: '10px', fontSize: '14px', border: '1px solid #ccc', borderRadius: '4px', boxSizing: 'border-box' }}
-            />
-          </div>
-
-          <div>
-            <label style={{ fontWeight: 'bold', display: 'block', marginBottom: '5px' }}>Paste Link Google Maps:</label>
-            <input 
-              type="text" 
-              placeholder="Cth: https://maps.app.goo.gl/..." 
+              placeholder="Cth: https://www.google.com/maps/place/PT+Mekar+Saluyu..." 
               value={mapUrl}
-              onChange={(e) => setMapUrl(e.target.value)}
+              onChange={handleUrlChange}
               style={{ width: '100%', padding: '10px', fontSize: '14px', border: '1px solid #ccc', borderRadius: '4px', boxSizing: 'border-box' }}
             />
-            {mapUrl && (
-              <span style={{ fontSize: '11px', color: '#008000', marginTop: '3px', display: 'block' }}>
-                ✓ Link Google Maps siap dipasang
+            
+            {/* Kotak Preview Nama Otomatis */}
+            {extractedName ? (
+              <div style={{ marginTop: '6px', padding: '8px', background: '#eef9ff', border: '1px solid #bce8f1', borderRadius: '4px', fontSize: '12px', color: '#31708f' }}>
+                📍 <b>Nama Terdeteksi Otomatis:</b> {extractedName}
+              </div>
+            ) : (
+              <span style={{ fontSize: '11px', color: '#888', marginTop: '3px', display: 'block' }}>
+                *Gunakan link URL dari address bar Google Maps (bukan link pendek).
               </span>
             )}
           </div>
