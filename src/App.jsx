@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import { collection, getDocs, doc, updateDoc } from 'firebase/firestore';
 import { db } from './firebase';
@@ -7,14 +7,17 @@ import Scanner from './Scanner';
 function AdminDashboard() {
   const [qrList, setQrList] = useState([]);
   const [qrId, setQrId] = useState('');
-  const [placeId, setPlaceId] = useState('');
-  const [placeName, setPlaceName] = useState('');
+  
+  // State untuk Pencarian Lokasi Gratis (OpenStreetMap)
+  const [searchQuery, setSearchQuery] = useState('');
+  const [suggestions, setSuggestions] = useState([]);
+  const [selectedPlaceId, setSelectedPlaceId] = useState('');
+  const [selectedName, setSelectedName] = useState('');
+  
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
 
-  const inputRef = useRef(null);
-
-  // 1. Tarik data QR dari Firebase
+  // Tarik data QR dari Firebase
   const fetchQrList = async () => {
     try {
       const querySnapshot = await getDocs(collection(db, "qr_cards"));
@@ -24,9 +27,7 @@ function AdminDashboard() {
       });
       qrs.sort();
       setQrList(qrs);
-      if (qrs.length > 0) {
-        setQrId(qrs[0]);
-      }
+      if (qrs.length > 0) setQrId(qrs[0]);
     } catch (error) {
       console.error("Gagal narik data:", error);
     }
@@ -36,29 +37,40 @@ function AdminDashboard() {
     fetchQrList();
   }, []);
 
-  // 2. Inisialisasi Google Places Autocomplete ke input teks
+  // Fungsi Cari Lokasi Gratis via OpenStreetMap (Debounce manual)
   useEffect(() => {
-    if (window.google && inputRef.current) {
-      const autocomplete = new window.google.maps.places.Autocomplete(inputRef.current, {
-        fields: ["place_id", "name", "formatted_address"],
-        componentRestrictions: { country: "id" }, // Batasi pencarian di Indonesia
-      });
-
-      autocomplete.addListener("place_changed", () => {
-        const place = autocomplete.getPlace();
-        if (place.place_id) {
-          setPlaceId(place.place_id);
-          setPlaceName(place.name || place.formatted_address);
-        }
-      });
+    if (searchQuery.length < 3) {
+      setSuggestions([]);
+      return;
     }
-  }, []);
 
-  // 3. Eksekusi Aktivasi ke Firebase
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(searchQuery)}&countrycodes=id&limit=5`);
+        const data = await response.json();
+        setSuggestions(data);
+      } catch (error) {
+        console.error("Gagal cari lokasi:", error);
+      }
+    }, 400); // Tunggu user selesai ngetik 0.4 detik
+
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  // Pilih lokasi dari dropdown
+  const handleSelectLocation = (item) => {
+    setSelectedName(item.display_name);
+    setSearchQuery(item.display_name);
+    // Kita pakai osid/place_id atau format unik dari openstreetmap sebagai identifier penunjuk lokasi
+    setSelectedPlaceId(`osm-${item.place_id}`); 
+    setSuggestions([]);
+  };
+
+  // Eksekusi Simpan ke Firebase
   const handleActivate = async (e) => {
     e.preventDefault();
-    if (!placeId.trim()) {
-      alert("Pilih lokasi kafe dari dropdown pencarian, bro!");
+    if (!selectedPlaceId) {
+      alert("Pilih lokasi kafe dari hasil pencarian, bro!");
       return;
     }
     setLoading(true);
@@ -67,14 +79,15 @@ function AdminDashboard() {
     try {
       const docRef = doc(db, "qr_cards", qrId);
       await updateDoc(docRef, {
-        place_id: placeId.trim(),
+        place_id: selectedPlaceId,
+        place_name: selectedName,
         status: "active"
       });
       
-      setMessage(`SUKSES! ${qrId} berhasil dihubungkan ke lokasi: ${placeName}`);
-      setPlaceId('');
-      setPlaceName('');
-      if (inputRef.current) inputRef.current.value = '';
+      setMessage(`SUKSES! ${qrId} berhasil dihubungkan ke: ${selectedName}`);
+      setSearchQuery('');
+      setSelectedPlaceId('');
+      setSelectedName('');
     } catch (error) {
       setMessage(`Gagal update: ${error.message}`);
     } finally {
@@ -83,10 +96,10 @@ function AdminDashboard() {
   };
 
   return (
-    <div style={{ maxWidth: '420px', margin: '40px auto', padding: '20px', fontFamily: 'sans-serif' }}>
+    <div style={{ maxWidth: '420px', margin: '40px auto', padding: '20px', fontFamily: 'sans-serif', position: 'relative' }}>
       <h2>Eunoia Admin Dashboard</h2>
       <p style={{ color: '#666', fontSize: '14px', marginBottom: '20px' }}>
-        Pilih nomor kartu, ketik nama kafe klien di kolom pencarian, lalu aktifkan.
+        Pilih nomor kartu, ketik nama kafe (100% Gratis & Tanpa API Key), lalu aktifkan.
       </p>
       
       {message && (
@@ -111,17 +124,59 @@ function AdminDashboard() {
             </select>
           </div>
 
-          <div>
+          <div style={{ position: 'relative' }}>
             <label style={{ fontWeight: 'bold', display: 'block', marginBottom: '5px' }}>Cari Nama Kafe / Lokasi:</label>
             <input 
-              ref={inputRef}
               type="text" 
-              placeholder="Ketik nama kafe (cth: Kopi Kenangan)..." 
+              placeholder="Cth: Kopi Kenangan Jakarta..." 
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setSelectedPlaceId(''); // Reset kalau diketik ulang
+              }}
               style={{ width: '100%', padding: '10px', fontSize: '14px', border: '1px solid #ccc', borderRadius: '4px', boxSizing: 'border-box' }}
             />
-            {placeId && (
+            
+            {/* Kotak Dropdown Rekomendasi Lokasi */}
+            {suggestions.length > 0 && (
+              <ul style={{ 
+                position: 'absolute', 
+                top: '75px', 
+                left: 0, 
+                right: 0, 
+                background: '#fff', 
+                border: '1px solid #ccc', 
+                borderRadius: '4px', 
+                listStyle: 'none', 
+                padding: 0, 
+                margin: 0, 
+                zIndex: 10,
+                maxHeight: '200px',
+                overflowY: 'auto',
+                boxShadow: '0 4px 6px rgba(0,0,0,0.1)'
+              }}>
+                {suggestions.map((item) => (
+                  <li 
+                    key={item.place_id}
+                    onClick={() => handleSelectLocation(item)}
+                    style={{ 
+                      padding: '10px', 
+                      fontSize: '13px', 
+                      borderBottom: '1px solid #eee', 
+                      cursor: 'pointer' 
+                    }}
+                    onMouseEnter={(e) => e.target.style.background = '#f0f0f0'}
+                    onMouseLeave={(e) => e.target.style.background = '#fff'}
+                  >
+                    📍 {item.display_name}
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {selectedPlaceId && (
               <span style={{ fontSize: '11px', color: '#008000', marginTop: '3px', display: 'block' }}>
-                ✓ Place ID Terdeteksi: {placeId}
+                ✓ Lokasi Terpilih & Siap Disimpan
               </span>
             )}
           </div>
