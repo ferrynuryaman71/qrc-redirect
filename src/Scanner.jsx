@@ -15,13 +15,18 @@ const Scanner = () => {
 
   // Opsi ulasan versi santai & gen z friendly
   const reviewOptions = [
-    "🔥 Pelayanannya sat-set & ramah abis",
-    "✨ Tempatnya bersih, aesthetic & nyaman",
-    "⭐ Fasilitasnya lengkap, gak ada obat",
-    "🛋️ Suasananya chill, betah banget",
-    "💯 Worth it parah, puas pokoknya!",
-    "🚀 Harganya aman di kantong, kualitas jempolan"
+    "pelayanannya sat-set & ramah abis",
+    "tempatnya bersih, aesthetic & nyaman",
+    "fasilitasnya lengkap, gak ada obat",
+    "suasananya chill, betah banget",
+    "worth it parah, puas pokoknya",
+    "harganya aman di kantong, kualitas jempolan"
   ];
+
+  // Efek khusus buat ganti nama Tab di Browser
+  useEffect(() => {
+    document.title = "Qrr Sapatech";
+  }, []);
 
   useEffect(() => {
     const fetchCard = async () => {
@@ -61,14 +66,26 @@ const Scanner = () => {
   const handleLanjutReview = async () => {
     setIsRedirecting(true);
     
-    let finalReviewText = selectedTags.length > 0 
-      ? selectedTags.join(". ") + "." 
-      : "";
+    let finalReviewText = "";
+    
+    // Rangkai kata jadi satu kalimat utuh yang natural ala obrolan
+    if (selectedTags.length > 0) {
+      if (selectedTags.length === 1) {
+        finalReviewText = `Suka banget sama tempat ini karena ${selectedTags[0]}.`;
+      } else if (selectedTags.length === 2) {
+        finalReviewText = `Tempatnya mantap, karena ${selectedTags[0]} dan ${selectedTags[1]}.`;
+      } else {
+        // Kalau milih lebih dari 2, digabung pakai koma dan kata 'serta' di ujung
+        const allButLast = selectedTags.slice(0, -1).join(", ");
+        const last = selectedTags[selectedTags.length - 1];
+        finalReviewText = `Puas banget dateng kesini karena ${allButLast}, serta ${last}.`;
+      }
+    }
 
     if (finalReviewText) {
       try {
         await navigator.clipboard.writeText(finalReviewText);
-        alert("Teks-nya udah otomatis disalin, bro!\n\nTinggal PASTE (Tempel) aja ya di kolom ulasan Google Maps nanti.");
+        alert("Teks-nya udah otomatis disalin jadi satu kalimat rapi, Kak!\n\nTinggal PASTE (Tempel) aja ya di kolom ulasan Google Maps nanti.");
       } catch (err) {
         console.error("Gagal copy teks:", err);
       }
@@ -82,7 +99,7 @@ const Scanner = () => {
     }
   };
 
-  if (loading) return <div style={{ textAlign: 'center', marginTop: '40vh', fontFamily: 'sans-serif' }}><h3>Lagi ngecek QR-nya ya bro...</h3></div>;
+  if (loading) return <div style={{ textAlign: 'center', marginTop: '40vh', fontFamily: 'sans-serif' }}><h3>Lagi ngecek QR-nya ya Kak...</h3></div>;
   if (error) return <div style={{ textAlign: 'center', marginTop: '40vh', color: '#ff4d4f', fontFamily: 'sans-serif' }}><h3>{error}</h3></div>;
 
   return (
@@ -90,7 +107,7 @@ const Scanner = () => {
       
       <h2 style={{ marginBottom: '10px', color: '#111' }}>Bantu Review Tempat Ini Yuk! 🙌</h2>
       <p style={{ color: '#666', fontSize: '14px', marginBottom: '30px', lineHeight: '1.5' }}>
-        Tinggal tap-tap aja poin di bawah ini, gak perlu capek ngetik bro!
+        Tinggal tap-tap aja poin di bawah ini, nanti otomatis dirangkai jadi kalimat!
       </p>
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', justifyContent: 'center', marginBottom: '40px' }}>
@@ -135,12 +152,12 @@ const Scanner = () => {
       >
         {isRedirecting 
           ? "Sabar ya, lagi diarahkan..." 
-          : (selectedTags.length > 0 ? "Salin Teks & Buka Maps 🚀" : "Langsung Buka Maps Aja")}
+          : (selectedTags.length > 0 ? "Salin Kalimat & Buka Maps 🚀" : "Langsung Buka Maps Aja")}
       </button>
       
       {selectedTags.length > 0 && (
         <p style={{ fontSize: '12px', color: '#888', marginTop: '15px', lineHeight: '1.4' }}>
-          *Teksnya udah otomatis kecopy. Di Google Maps nanti, <b>Pilih Bintang 5</b> terus tahan sebentar di kolom teks lalu klik <b>PASTE (Tempel)</b> ya!
+          *Pilihan bakal otomatis dirangkai jadi satu kalimat utuh. Di Google Maps nanti, <b>Pilih Bintang 5</b> terus *paste* di kolom ulasan ya!
         </p>
       )}
       
